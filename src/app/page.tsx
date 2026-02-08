@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,17 +23,136 @@ interface ProfileData {
   description: string
 }
 
+// Helper function to convert File to Base64 for storage
+const fileToBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = error => reject(error);
+  });
+};
+
+// Helper function to convert Base64 back to File
+const base64ToFile = async (base64: string, filename: string, mimeType: string): Promise<File> => {
+  const res = await fetch(base64);
+  const blob = await res.blob();
+  return new File([blob], filename, { type: mimeType });
+};
+
 export default function HomePage() {
-  const [profiles, setProfiles] = useState<ProfileData[]>(
-    Array.from({ length: 10 }, (_, i) => ({
+  // Load profiles from localStorage on initial render
+  const loadProfilesFromStorage = async (): Promise<ProfileData[]> => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('profiles');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          const profilesWithFiles = await Promise.all(parsed.map(async (profile: any) => {
+            let photoFile: File | null = null;
+            let signatureFile: File | null = null;
+            
+            // If photo data exists in storage, recreate the File object
+            if (profile.storedPhotoData) {
+              try {
+                const photoBlob = await fetch(profile.storedPhotoData).then(r => r.blob());
+                photoFile = new File([photoBlob], `photo_${profile.id}.jpg`, { type: photoBlob.type });
+              } catch (e) {
+                console.error('Error recreating photo file:', e);
+              }
+            }
+            
+            // If signature data exists in storage, recreate the File object
+            if (profile.storedSignatureData) {
+              try {
+                const signatureBlob = await fetch(profile.storedSignatureData).then(r => r.blob());
+                signatureFile = new File([signatureBlob], `signature_${profile.id}.jpg`, { type: signatureBlob.type });
+              } catch (e) {
+                console.error('Error recreating signature file:', e);
+              }
+            }
+            
+            return {
+              ...profile,
+              photo: photoFile,
+              signature: signatureFile,
+              dob: profile.dob ? new Date(profile.dob) : undefined,
+            };
+          }));
+          
+          return profilesWithFiles;
+        } catch (e) {
+          console.error('Error parsing stored profiles:', e);
+        }
+      }
+    }
+    
+    // Return default profiles if no stored data
+    return Array.from({ length: 10 }, (_, i) => ({
       id: i + 1,
       photo: null,
       signature: null,
       name: '',
       dob: undefined,
       description: '',
-    }))
-  )
+    }));
+  };
+
+  const [profiles, setProfiles] = useState<ProfileData[]>([]);
+  
+  // Load profiles on component mount
+  useEffect(() => {
+    const loadProfiles = async () => {
+      const loadedProfiles = await loadProfilesFromStorage();
+      setProfiles(loadedProfiles);
+    };
+    
+    loadProfiles();
+  }, []);
+
+  // Effect to save profiles to localStorage whenever they change
+  useEffect(() => {
+    const saveProfilesToStorage = async () => {
+      // Create a copy of profiles including the image data as base64
+      const profilesToSave = await Promise.all(profiles.map(async (profile) => {
+        let storedPhotoData = null;
+        let storedSignatureData = null;
+        
+        // Convert photo to base64 if it exists
+        if (profile.photo) {
+          try {
+            storedPhotoData = await fileToBase64(profile.photo);
+          } catch (e) {
+            console.error('Error converting photo to base64:', e);
+          }
+        }
+        
+        // Convert signature to base64 if it exists
+        if (profile.signature) {
+          try {
+            storedSignatureData = await fileToBase64(profile.signature);
+          } catch (e) {
+            console.error('Error converting signature to base64:', e);
+          }
+        }
+        
+        return {
+          ...profile,
+          storedPhotoData,
+          storedSignatureData,
+          photo: null, // Don't store the File object itself
+          signature: null, // Don't store the File object itself
+          dob: profile.dob ? profile.dob.toISOString() : undefined,
+        };
+      }));
+
+      localStorage.setItem('profiles', JSON.stringify(profilesToSave));
+    };
+
+    if (profiles.length > 0) { // Only save if profiles are loaded
+      saveProfilesToStorage();
+    }
+  }, [profiles]);
 
   const updateProfile = (id: number, data: Partial<ProfileData>) => {
     setProfiles(prev => prev.map(p => p.id === id ? { ...p, ...data } : p))
@@ -47,8 +166,42 @@ export default function HomePage() {
     updateProfile(id, { signature: file })
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Force a save to localStorage
+    const profilesToSave = await Promise.all(profiles.map(async (profile) => {
+      let storedPhotoData = null;
+      let storedSignatureData = null;
+      
+      // Convert photo to base64 if it exists
+      if (profile.photo) {
+        try {
+          storedPhotoData = await fileToBase64(profile.photo);
+        } catch (e) {
+          console.error('Error converting photo to base64:', e);
+        }
+      }
+      
+      // Convert signature to base64 if it exists
+      if (profile.signature) {
+        try {
+          storedSignatureData = await fileToBase64(profile.signature);
+        } catch (e) {
+          console.error('Error converting signature to base64:', e);
+        }
+      }
+      
+      return {
+        ...profile,
+        storedPhotoData,
+        storedSignatureData,
+        photo: null, // Don't store the File object itself
+        signature: null, // Don't store the File object itself
+        dob: profile.dob ? profile.dob.toISOString() : undefined,
+      };
+    }));
+
+    localStorage.setItem('profiles', JSON.stringify(profilesToSave));
     toast.success('All profiles submitted successfully!')
   }
 
@@ -98,7 +251,7 @@ export default function HomePage() {
                         <button
                           type="button"
                           onClick={() => handlePhotoUpload(profile.id, null)}
-                          className="absolute top-2 right-2 p-1 bg-white/90 rounded-full text-red-500 shadow-md hover:bg-red-50 transition-colors opacity-0 group-hover/photo:opacity-100"
+                          className="absolute top-2 right-2 p-1 bg-red-500 rounded-full text-white shadow-md hover:bg-red-600 transition-colors z-10"
                         >
                           <X size={14} />
                         </button>
@@ -183,7 +336,7 @@ export default function HomePage() {
                         <button
                           type="button"
                           onClick={() => handleSignatureUpload(profile.id, null)}
-                          className="absolute top-1 right-1 p-1 bg-white/90 rounded-full text-red-500 shadow-md hover:bg-red-50 transition-colors opacity-0 group-hover/sig:opacity-100"
+                          className="absolute top-1 right-1 p-1 bg-red-500 rounded-full text-white shadow-md hover:bg-red-600 transition-colors z-10"
                         >
                           <X size={12} />
                         </button>

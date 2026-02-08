@@ -280,7 +280,7 @@ export default function AlbumDetailPage() {
                 )}
                         
                 {user?.isAdmin && (
-                  <div className="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity md:opacity-100">
                     <Button 
                       variant="ghost" 
                       size="icon" 
@@ -293,9 +293,9 @@ export default function AlbumDetailPage() {
                       variant="ghost" 
                       size="icon" 
                       onClick={() => handleDelete(item.id)} 
-                      className="h-8 w-8 bg-white/80 hover:bg-white text-red-600 rounded-full shadow-sm"
+                      className="h-8 w-8 bg-red-500/90 hover:bg-red-600 text-white rounded-full shadow-sm"
                     >
-                      <Trash2 size={14} />
+                      <X size={16} />
                     </Button>
                   </div>
                 )}

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, Folder, MoreVertical, Image as ImageIcon, Video, Loader2, Trash2 } from 'lucide-react'
+import { Plus, Folder, MoreVertical, Image as ImageIcon, Video, Loader2, Trash2, X } from 'lucide-react'
 import Link from 'next/link'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -47,6 +47,7 @@ export default function AlbumPage() {
   const [newAlbumName, setNewAlbumName] = useState('')
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
   const { user } = useAuth()
 
   // Initialize Database
@@ -107,6 +108,26 @@ export default function AlbumPage() {
     }
     loadAlbums()
   }, [])
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      // Check if the click is outside the dropdown menus
+      const dropdownElements = document.querySelectorAll('.album-dropdown');
+      const clickedInsideDropdown = Array.from(dropdownElements).some(el => 
+        el.contains(event.target as Node)
+      );
+      
+      if (!clickedInsideDropdown) {
+        setOpenDropdownId(null);
+      }
+    };
+
+    document.addEventListener('click', handleClickOutside);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+    };
+  }, []);
 
   const handleCreateAlbum = async () => {
     if (!newAlbumName.trim()) return
@@ -289,13 +310,39 @@ export default function AlbumPage() {
                 </Card>
               </Link>
               {user?.isAdmin && (
-                <button
-                  onClick={(e) => handleDeleteAlbum(album.id, e)}
-                  className="absolute top-3 right-3 p-2 bg-red-500 hover:bg-red-600 rounded-full text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-10"
-                  title="Delete Album"
-                >
-                  <Trash2 size={16} />
-                </button>
+                <div className="absolute top-3 right-3 flex gap-1">
+                  {/* Mobile menu button - always visible on mobile, with fallback on desktop */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      className="p-2 bg-slate-800/70 hover:bg-slate-900/80 rounded-full text-white shadow-lg z-10"
+                      title="More options"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setOpenDropdownId(openDropdownId === album.id ? null : album.id);
+                      }}
+                    >
+                      <MoreVertical size={16} />
+                    </button>
+                    
+                    {/* Dropdown menu for mobile and desktop */}
+                    {openDropdownId === album.id && (
+                      <div className="album-dropdown absolute right-0 mt-1 w-32 bg-white rounded-md shadow-lg py-1 z-20 border">
+                        <button
+                          onClick={(e) => {
+                            handleDeleteAlbum(album.id, e);
+                            setOpenDropdownId(null); // Close dropdown after action
+                          }}
+                          className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 hover:text-red-700 border-b border-slate-100 last:border-b-0 flex items-center gap-2"
+                        >
+                          <X size={16} />
+                          <span>Delete Album</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           ))}
